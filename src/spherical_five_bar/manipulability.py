@@ -40,11 +40,12 @@ def pick_solution_nearest_zero(sols: list[IKSolution]) -> IKSolution | None:
 
 @dataclass(frozen=True)
 class GlobalDexterityReport:
-    """G_ω = mean(μ_ω) over reachable task samples (angular condition index)."""
+    """G_ω = mean(μ_ω) over the full tip grid (unreachable → μ=0)."""
 
-    G: float  # NaN if N == 0
-    N: int
-    n_zero_mu: int
+    G: float  # NaN if N == 0 (empty grid)
+    N: int  # grid size (denominator)
+    n_reachable: int
+    n_zero_mu: int  # tips with μ_ω == 0 (incl. unreachable / singular)
     assembly_mode: int
 
     @property
@@ -73,30 +74,40 @@ def global_dexterity_omega(
     """
     Global dexterity on a discrete tip set.
 
-    For each tip with tip-IK solutions under ``assembly_mode``, pick the
-    solution nearest joint zero, evaluate μ_ω = σ2/σ1 of J, then average.
-    Unreachable tips are skipped (not in N).
+    For each tip: if tip-IK fails under ``assembly_mode``, contribute μ=0;
+    else pick the solution nearest joint zero and use μ_ω = σ2/σ1 of J
+    (invalid/singular → 0). Average over **all** grid tips.
     """
     tips = np.asarray(tips, dtype=float).reshape(-1, 3)
     mode = int(assembly_mode)
+    total = int(tips.shape[0])
     mus: list[float] = []
     n_zero = 0
+    n_reachable = 0
     for t in tips:
         sols = mech.inverse_from_tip(t, assembly_mode=mode)
         sol = pick_solution_nearest_zero(sols)
         if sol is None:
+            mus.append(0.0)
+            n_zero += 1
             continue
         st = mech.forward(sol.theta1, sol.theta4, assembly_mode=mode)
         if not st.reachable:
+            mus.append(0.0)
+            n_zero += 1
             continue
+        n_reachable += 1
         mu = angular_condition_index_at_state(mech, st, det_eps=det_eps)
         if mu <= 0.0:
             n_zero += 1
         mus.append(mu)
-    n = len(mus)
-    g = float(np.mean(mus)) if n else float("nan")
+    g = float(np.mean(mus)) if total else float("nan")
     return GlobalDexterityReport(
-        G=g, N=n, n_zero_mu=n_zero, assembly_mode=mode
+        G=g,
+        N=total,
+        n_reachable=n_reachable,
+        n_zero_mu=n_zero,
+        assembly_mode=mode,
     )
 
 

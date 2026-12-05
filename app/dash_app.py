@@ -65,17 +65,16 @@ def _verify_summary(data: dict) -> html.Div:
     color = "#1e8449" if all_ok else "#c0392b"
     g = data.get("G_omega")
     n_g = int(data.get("G_N", 0) or 0)
+    n_reach = int(data.get("G_n_reachable", 0) or 0)
     n_zero = int(data.get("G_n_zero_mu", 0) or 0)
     g_mode = data.get("G_mode")
     if g is None or n_g <= 0 or not np.isfinite(float(g)):
-        g_line = (
-            f"全局灵巧度 G_ω: —（当前 assembly_mode={g_mode} 下无可达样本）"
-        )
+        g_line = f"全局灵巧度 G_ω: —（空网格, mode={g_mode}）"
     else:
         g_line = (
             f"全局灵巧度 G_ω={float(g):.6f}  "
-            f"(μ_ω=σ₂/σ₁ 角速度条件指数均值，越大越灵巧; "
-            f"N={n_g}, μ=0 点数={n_zero}, mode={g_mode:+d})"
+            f"(全网格 mean(μ_ω), 不可达计 μ=0; μ_ω=σ₂/σ₁; "
+            f"N={n_g}, 可达={n_reach}, μ=0 点数={n_zero}, mode={g_mode:+d})"
         )
     return html.Div(
         [
@@ -946,6 +945,7 @@ def create_app() -> Dash:
             "d_lambda": dl,
             "G_omega": None if not dex.valid else float(dex.G),
             "G_N": int(dex.N),
+            "G_n_reachable": int(dex.n_reachable),
             "G_n_zero_mu": int(dex.n_zero_mu),
             "G_mode": int(dex.assembly_mode),
         }

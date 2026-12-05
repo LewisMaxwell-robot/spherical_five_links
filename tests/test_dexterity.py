@@ -45,7 +45,21 @@ def test_global_dexterity_on_small_cone():
     u6 = base_bisector_axis(m.u1, m.u4)
     tips = task_cone_grid(u6, np.deg2rad(15.0), d_gamma_deg=15.0, d_lambda_deg=90.0)
     report = global_dexterity_omega(m, tips, assembly_mode=+1)
-    assert report.N > 0
+    assert report.N == len(tips)
     assert report.valid
     assert 0.0 <= report.G <= 1.0
+    assert report.n_reachable <= report.N
     assert report.n_zero_mu <= report.N
+
+
+def test_global_dexterity_pads_unreachable_with_zero():
+    m = SphericalFiveBar()
+    tips = np.array([[0.0, 1.0, 0.0], [-1.0, 0.0, 0.0], [0.0, -1.0, 0.0]])
+    report = global_dexterity_omega(m, tips, assembly_mode=+1)
+    assert report.N == 3
+    assert 0.0 <= report.G <= 1.0
+    # Unreachable tips count as μ=0, so G ≤ reachable fraction
+    assert report.G <= report.n_reachable / report.N + 1e-12
+    if report.n_reachable == 0:
+        assert report.G == 0.0
+        assert report.n_zero_mu == 3
