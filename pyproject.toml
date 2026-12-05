@@ -1,0 +1,37 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "spherical-five-bar"
+version = "0.1.0"
+description = "Kinematics (FK/IK/Jacobian) and Dash visualization for a spherical five-bar mechanism"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "numpy>=1.24",
+    "plotly>=5.18",
+    "dash>=2.14",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=7.4"]
+
+[project.scripts]
+spherical-five-bar-dash = "app.dash_app:main"
+
+[tool.setuptools]
+packages = ["spherical_five_bar", "app"]
+
+[tool.setuptools.package-dir]
+spherical_five_bar = "src/spherical_five_bar"
+app = "app"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = [
+    "-p", "no:launch_testing",
+    "-p", "no:launch_testing_ros",
+    "-p", "no:launch_testing_ros_pytest_entrypoint",
+]
