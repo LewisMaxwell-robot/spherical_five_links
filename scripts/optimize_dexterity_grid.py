@@ -9,6 +9,8 @@ Locked defaults (grill-me):
   - try_build fail → not ranked; G_ω = mean(μ) over full task grid
     (unreachable tips contribute μ=0)
   - CSV checkpoint/resume + top-10 export + multiprocessing
+  - Optional --beta-fixed 0: search α only with β≡0; default out-dir
+    outputs/dexterity_grid_beta0/; CSV/top show reach_pct
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ CSV_FIELDS = [
     "G_omega",
     "N",
     "n_reachable",
+    "reach_pct",
     "n_zero_mu",
     "status",
 ]
@@ -116,6 +119,7 @@ def evaluate_one(
             "G_omega": "",
             "N": 0,
             "n_reachable": 0,
+            "reach_pct": "",
             "n_zero_mu": 0,
             "status": f"build_fail:{err}",
         }
@@ -128,6 +132,9 @@ def evaluate_one(
     report = global_dexterity_omega(
         mech, tips, assembly_mode=task.assembly_mode
     )
+    n_tot = int(report.N)
+    n_reach = int(report.n_reachable)
+    reach_pct = 100.0 * n_reach / n_tot if n_tot > 0 else 0.0
     return {
         "alpha1_deg": a1,
         "alpha2_deg": a2,
@@ -135,8 +142,9 @@ def evaluate_one(
         "alpha4_deg": a4,
         "beta_deg": beta,
         "G_omega": float(report.G),
-        "N": int(report.N),
-        "n_reachable": int(report.n_reachable),
+        "N": n_tot,
+        "n_reachable": n_reach,
+        "reach_pct": float(reach_pct),
         "n_zero_mu": int(report.n_zero_mu),
         "status": "ok",
     }
@@ -186,6 +194,15 @@ def parse_args() -> argparse.Namespace:
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--step", type=float, default=30.0, help="Grid step in degrees")
     p.add_argument(
+        "--beta-fixed",
+        type=float,
+        nargs="?",
+        const=0.0,
+        default=None,
+        metavar="DEG",
+        help="Fix β (currently only 0 supported). Use --beta-fixed or --beta-fixed 0",
+    )
+    p.add_argument(
         "--workers",
         type=int,
         default=max(1, (os.cpu_count() or 2) - 1),
@@ -194,8 +211,9 @@ def parse_args() -> argparse.Namespace:
     p.add_argument(
         "--out-dir",
         type=Path,
-        default=_ROOT / "outputs" / "dexterity_grid",
-        help="Directory for results.csv / top10.csv",
+        default=None,
+        help="Directory for results.csv / top10.csv "
+        "(default: outputs/dexterity_grid or ..._beta0 with --beta-fixed 0)",
     )
     p.add_argument(
         "--max-configs",
@@ -216,7 +234,16 @@ def main() -> None:
     args = parse_args()
     task = TaskSpec()
     alphas = deg_grid(5.0, 175.0, args.step)
-    betas = deg_grid(0.0, 175.0, args.step)
+    if args.beta_fixed is not None:
+        if abs(float(args.beta_fixed)) > 1e-9:
+            raise SystemExit("--beta-fixed currently only supports 0")
+        betas = [0.0]
+        default_out = _ROOT / "outputs" / "dexterity_grid_beta0"
+    else:
+        betas = deg_grid(0.0, 175.0, args.step)
+        default_out = _ROOT / "outputs" / "dexterity_grid"
+    out_dir: Path = args.out_dir if args.out_dir is not None else default_out
+
     all_cfgs = [
         (a1, a2, a3, a4, b)
         for a1 in alphas
@@ -225,7 +252,6 @@ def main() -> None:
         for a4 in alphas
         for b in betas
     ]
-    out_dir: Path = args.out_dir
     results_csv = out_dir / "results.csv"
     top10_csv = out_dir / "top10.csv"
 
@@ -234,8 +260,9 @@ def main() -> None:
     if args.max_configs > 0:
         pending = pending[: args.max_configs]
 
+    beta_note = "β≡0" if args.beta_fixed is not None else f"|β|={len(betas)}"
     print(
-        f"step={args.step}°  |α|={len(alphas)}  |β|={len(betas)}  "
+        f"step={args.step}°  |α|={len(alphas)}  {beta_note}  "
         f"total={len(all_cfgs)}  done={len(done)}  pending={len(pending)}  "
         f"workers={args.workers}"
     )
@@ -292,7 +319,7 @@ def main() -> None:
     else:
         print(
             f"{'rank':>4}  {'α1':>5} {'α2':>5} {'α3':>5} {'α4':>5} {'β':>5}  "
-            f"{'G_ω':>10}  {'N':>5}  {'可达':>5}"
+            f"{'G_ω':>10}  {'N':>5}  {'可达':>5}  {'可达%':>7}"
         )
         for i, row in enumerate(top, 1):
             n_reach = row.get("n_reachable", "")
@@ -300,6 +327,11 @@ def main() -> None:
                 n_reach_i = int(n_reach)
             except (TypeError, ValueError):
                 n_reach_i = 0
+            try:
+                pct = float(row.get("reach_pct") or 0.0)
+            except (TypeError, ValueError):
+                n_tot = int(row.get("N") or 0)
+                pct = 100.0 * n_reach_i / n_tot if n_tot else 0.0
             print(
                 f"{i:4d}  {float(row['alpha1_deg']):5.0f} "
                 f"{float(row['alpha2_deg']):5.0f} "
@@ -308,7 +340,8 @@ def main() -> None:
                 f"{float(row['beta_deg']):5.0f}  "
                 f"{float(row['G_omega']):10.6f}  "
                 f"{int(row['N']):5d}  "
-                f"{n_reach_i:5d}"
+                f"{n_reach_i:5d}  "
+                f"{pct:6.2f}%"
             )
     print(f"total wall time {time.perf_counter() - t0:.1f}s")
 
