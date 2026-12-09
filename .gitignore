@@ -10,3 +10,6 @@ build/
 .ruff_cache/
 *.plotly
 .DS_Store
+
+# Optimization run artifacts (large CSVs / logs)
+outputs/

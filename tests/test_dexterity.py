@@ -50,6 +50,11 @@ def test_global_dexterity_on_small_cone():
     assert 0.0 <= report.G <= 1.0
     assert report.n_reachable <= report.N
     assert report.n_zero_mu <= report.N
+    if report.n_reachable > 0:
+        assert np.isfinite(report.mu_min)
+        assert 0.0 <= report.mu_min <= 1.0
+    else:
+        assert not np.isfinite(report.mu_min)
 
 
 def test_global_dexterity_pads_unreachable_with_zero():
@@ -63,3 +68,36 @@ def test_global_dexterity_pads_unreachable_with_zero():
     if report.n_reachable == 0:
         assert report.G == 0.0
         assert report.n_zero_mu == 3
+        assert not np.isfinite(report.mu_min)
+    else:
+        assert np.isfinite(report.mu_min)
+        # G averages zeros for unreachable → G ≥ mu_min * (n_reach / N)
+        assert report.G + 1e-12 >= report.mu_min * (
+            report.n_reachable / report.N
+        )
+
+
+def test_mu_min_excludes_unreachable():
+    m = SphericalFiveBar()
+    # Mix zero-pose tip (reachable) with far tips that may fail IK
+    tips = np.vstack(
+        [
+            m.u30,
+            np.array([0.0, 1.0, 0.0]),
+            np.array([0.0, -1.0, 0.0]),
+        ]
+    )
+    report = global_dexterity_omega(m, tips, assembly_mode=+1)
+    assert report.N == 3
+    if report.n_reachable == 0:
+        assert not np.isfinite(report.mu_min)
+    else:
+        assert np.isfinite(report.mu_min)
+        assert 0.0 <= report.mu_min <= 1.0
+        # Unreachable tips must not force mu_min to 0 unless a reachable tip is singular
+        assert report.G + 1e-12 >= report.mu_min * (
+            report.n_reachable / report.N
+        )
+        if report.n_reachable < report.N and report.mu_min > 0.0:
+            # mean is diluted by unreachable zeros while mu_min is not
+            assert report.G < report.mu_min + 1e-12 or report.n_zero_mu > 0

@@ -16,6 +16,13 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=7.4"]
+opt = [
+    "numba>=0.59",
+    "scipy>=1.10",
+    "nvidia-cuda-nvcc-cu12>=12.8",
+    "nvidia-cuda-runtime-cu12>=12.8",
+    "nvidia-cuda-nvrtc-cu12>=12.8",
+]
 
 [project.scripts]
 spherical-five-bar-dash = "app.dash_app:main"
@@ -29,7 +36,7 @@ app = "app"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 addopts = [
     "-p", "no:launch_testing",
     "-p", "no:launch_testing_ros",

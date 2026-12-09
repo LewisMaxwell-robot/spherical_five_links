@@ -40,13 +40,17 @@ def pick_solution_nearest_zero(sols: list[IKSolution]) -> IKSolution | None:
 
 @dataclass(frozen=True)
 class GlobalDexterityReport:
-    """G_ω = mean(μ_ω) over the full tip grid (unreachable → μ=0)."""
+    """G_ω = mean(μ_ω) over the full tip grid (unreachable → μ=0).
+
+    mu_min = min(μ_ω) over reachable tips only (NaN if none reachable).
+    """
 
     G: float  # NaN if N == 0 (empty grid)
     N: int  # grid size (denominator)
     n_reachable: int
     n_zero_mu: int  # tips with μ_ω == 0 (incl. unreachable / singular)
     assembly_mode: int
+    mu_min: float = float("nan")  # min μ_ω on reachable tips only
 
     @property
     def valid(self) -> bool:
@@ -77,11 +81,15 @@ def global_dexterity_omega(
     For each tip: if tip-IK fails under ``assembly_mode``, contribute μ=0;
     else pick the solution nearest joint zero and use μ_ω = σ2/σ1 of J
     (invalid/singular → 0). Average over **all** grid tips.
+
+    Also reports ``mu_min`` = minimum μ_ω among reachable tips only
+    (unreachable tips excluded; NaN if none reachable).
     """
     tips = np.asarray(tips, dtype=float).reshape(-1, 3)
     mode = int(assembly_mode)
     total = int(tips.shape[0])
     mus: list[float] = []
+    reachable_mus: list[float] = []
     n_zero = 0
     n_reachable = 0
     for t in tips:
@@ -101,13 +109,16 @@ def global_dexterity_omega(
         if mu <= 0.0:
             n_zero += 1
         mus.append(mu)
+        reachable_mus.append(mu)
     g = float(np.mean(mus)) if total else float("nan")
+    mu_min = float(np.min(reachable_mus)) if reachable_mus else float("nan")
     return GlobalDexterityReport(
         G=g,
         N=total,
         n_reachable=n_reachable,
         n_zero_mu=n_zero,
         assembly_mode=mode,
+        mu_min=mu_min,
     )
 
 
